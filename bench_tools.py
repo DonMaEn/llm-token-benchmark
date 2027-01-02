@@ -1,7 +1,7 @@
 import json, time, urllib.request
 
 URL = "http://127.0.0.1:8081/v1/chat/completions"
-MODEL = "qwen4-35b-GSQ-RCO-Q3_K_M"
+MODEL = "qwen4-35b-unbound-v2-Q4_K_M"
 
 TOOLS = [{
     "type": "function",

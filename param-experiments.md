@@ -580,3 +580,52 @@ forced toolcall 44.4-49.2 (vs 29.8-34.5), json-freeform 44.5-44.8 (vs 38.6-
 39.6). No draft-head penalty; tool JSON sizes identical (33B/128B). Still
 below the 2026-12-30 iq3_xxs peak (49.6 sustained, 60.7 short, 884 prefill)
 on sustained/short metrics, but close on prefill.
+
+## 2027-01-01 — qwen4-35b-unbound-v2-Q4_K_M (ANOMALOUS RUN)
+
+Config block (config.yaml mtime 2027-01-01 19:38:51 -0600):
+
+    "qwen4-35b-unbound-v2-Q4_K_M":
+      cmd: >
+        /app/llama-server
+        -m /models/Qwen4-35B-A3B-Unbound-v2-Q4_K_M-00001-of-00002.gguf
+        --ple /models/Qwen4-35B-A3B-Unbound-v2-engram-Q8_0.gguf
+        --port ${PORT}
+        -ngl 99
+        -fa on
+        -ctk q8_0
+        -ctv q8_0
+        -c 131072
+        --n-cpu-moe 39
+        --moe-cache-mib 1224
+        --load-mode mmap
+        --lazy-mode on
+        --jinja
+        --parallel 1
+        --threads 12
+        --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+        --fit on
+        --fit-target 512
+
+Raw results (bench_freetext.py + bench_tools.py, temp 0, direct 8081):
+
+| metric | run1 | run2 |
+|---|---|---|
+| short-cold first_tok | 30.487 s | 0.786 s |
+| short-cold decode | 4.5 tok/s | 4.9 tok/s |
+| 8k prefill (warm) | 8,558 tok/s | 11,930 tok/s |
+| sustained 1,200-tok decode | 4.5 tok/s | — |
+| toolcall-forced decode | 3.2 / 3.4 tok/s | |
+| toolcall-auto decode | 3.6 / 3.8 tok/s | |
+| toolcall-multi decode | 3.6 / 3.6 tok/s | |
+| json-freeform 1,200 tok decode | 4.4 / 4.4 tok/s | |
+
+Verdict: NOT comparable to earlier runs. Sustained decode ~4.4-4.9 tok/s and
+warm prefill 8.5-12k tok/s are ~5x below the iq3_xxs baseline (~23.5 tok/s
+decode, ~21k prefill) — far beyond what Q4_K_M quantization alone explains.
+Cold first token 30.5 s also abnormal. Likely environmental: llama-swap
+container was recreated around this time (sshd gone, ssh refused), GPU
+visibility unverified (no nvidia-smi access). Note the config carries
+--n-cpu-moe 39 (39 MoE layers on CPU) plus --fit on; that could also explain
+the decode collapse if GPU offload is not actually taking effect. Re-bench
+after confirming GPU state before trusting any of these numbers.
