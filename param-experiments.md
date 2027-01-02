@@ -630,7 +630,7 @@ visibility unverified (no nvidia-smi access). Note the config carries
 the decode collapse if GPU offload is not actually taking effect. Re-bench
 after confirming GPU state before trusting any of these numbers.
 
-## 2026-12-31 — qwen4-35b-Unsloth-UD-Q3_K_M (new entry, config mtime 2027-01-01 21:41)
+## 2027-01-01 — qwen4-35b-Unsloth-UD-Q3_K_M (new entry, config mtime 2027-01-01 21:41)
 
 New model entry (model file Qwen4-35B-A3B-Unsloth-UD-Q3_K_XL-00001-of-00002.gguf
 + engram --ple). Config block:
