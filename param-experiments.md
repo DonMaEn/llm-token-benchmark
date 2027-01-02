@@ -629,3 +629,49 @@ visibility unverified (no nvidia-smi access). Note the config carries
 --n-cpu-moe 39 (39 MoE layers on CPU) plus --fit on; that could also explain
 the decode collapse if GPU offload is not actually taking effect. Re-bench
 after confirming GPU state before trusting any of these numbers.
+
+## 2026-12-31 — qwen4-35b-Unsloth-UD-Q3_K_M (new entry, config mtime 2027-01-01 21:41)
+
+New model entry (model file Qwen4-35B-A3B-Unsloth-UD-Q3_K_XL-00001-of-00002.gguf
++ engram --ple). Config block:
+
+    cmd: >
+      /app/llama-server
+      -m /models/Qwen4-35B-A3B-Unsloth-UD-Q3_K_XL-00001-of-00002.gguf
+      --ple /models/Qwen4-35B-A3B-Unsloth-engram-Q8_0.gguf_file
+      --port ${PORT}
+      -ngl 99
+      -fa on
+      -ctk q8_0
+      -ctv q8_0
+      -c 131072
+      --n-cpu-moe 37
+      --moe-cache-mib 1024
+      --load-mode mmap
+      --lazy-mode on
+      --jinja
+      --parallel 1
+      --threads 12
+      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+      --fit on
+      --fit-target 512
+
+Raw results (bench_freetext.py + bench_tools.py, temp 0, direct 8081, warmed up):
+
+| metric | run1 | run2 |
+|---|---|---|
+| short-cold first_tok | 1.100 s | 0.275 s |
+| short-cold decode | 32.3 tok/s | 35.6 tok/s |
+| 8k prefill cold | 597 tok/s (13.46 s TTFT) | — |
+| 8k prefill warm (prompt cache) | 48,583 tok/s (0.165 s TTFT) | |
+| sustained 1,200-tok decode | 32.5 tok/s | — |
+| toolcall-forced decode | 24.4 / 30.6 tok/s | |
+| toolcall-auto decode | 31.3 / 31.2 tok/s | |
+| toolcall-multi decode | 30.0 / 31.3 tok/s | |
+| json-freeform 1,200 tok decode | 34.2 / 34.9 tok/s | |
+
+Verdict: healthy GPU run (unlike the 2026-12-30 environmental-collapse note
+above). Sustained decode ~32.5 tok/s vs ~23.5 for the iq3_xxs baseline —
+~38% faster; structured/tool-call output 30–35 tok/s (no draft head, so no
+structured-output penalty). Warm 8k prefill TTFT 0.165 s is prompt-cache
+territory; cold 8k prefill is ~600 tok/s effective on first load.

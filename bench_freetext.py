@@ -1,7 +1,7 @@
 import json, time, urllib.request
 
 URL = "http://127.0.0.1:8081/v1/chat/completions"
-MODEL = "qwen4-35b-unbound-v2-iq3_xxs"
+MODEL = "qwen4-35b-Unsloth-UD-Q3_K_M"
 
 def stream_call(messages, max_tokens):
     body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens,
