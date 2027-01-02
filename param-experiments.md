@@ -441,3 +441,142 @@ Verdict: big jump vs the old iq3_xxs baseline (~23.5 tok/s sustained) —
 now ~50 tok/s sustained, ~60 tok/s short warm, 884 tok/s cold 8k prefill.
 Config changed today (n-cpu-moe 38, moe-cache-mib 2048, threads 12, mmproj
 added). Structured output healthy at 46-53 tok/s, no draft-head penalty.
+
+## 2027-01-01 — qwen4-35b-unbound-v2-iq3_xxs benchmark (current model)
+
+Config block (config.yaml lines 98-118, mtime 2027-01-01 17:42:17):
+  cmd: /app/llama-server -m Qwen4-35B-A3B-Unbound-v2-IQ3_XXS-00001-of-00002.gguf
+       --mmproj mmproj-Q8_0 --ple engram-Q8_0 --port ${PORT} -ngl 99
+       -fa on -ctk q8_0 -ctv q8_0 -c 131072 --n-cpu-moe 50
+       --load-mode mmap --lazy-mode on --jinja --parallel 1 --threads 12
+       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0 --fit on --fit-target 512
+
+Diff vs the 2026-12-30 block: n-cpu-moe 38 -> 50; dropped --moe-cache-mib 2048,
+-ot per_layer_token_embd=CPU, --batch-size 2048, --ubatch-size 512; KV q4_0 ->
+q8_0; added --fit on --fit-target 512.
+
+Free-text bench:
+- short-cold run1: first_tok 0.894s, decode 29.5 tok/s
+- short-cold run2 (warm): first_tok 0.232s, decode 32.0 tok/s
+- long8k cold: first_tok 12.074s -> 665 tok/s prefill
+- long8k warm repeat: first_tok 0.147s -> 54,555 tok/s (cache hit)
+- decode-heavy 1,200 tok: 29.9 tok/s sustained
+
+Tools bench:
+- toolcall-forced warm: 29.3 tok/s decode (33B JSON); cold run 25.2
+- toolcall-auto: 31.9 / 30.6 tok/s decode
+- toolcall-multi (3 calls): 28.1 tok/s warm, 16.0 cold (128B JSON)
+- json-freeform 1,200 tok: 24.0 / 25.2 tok/s
+
+Verdict: every metric is down ~40-50% vs the 2026-12-30 run — sustained decode
+49.6 -> 29.9 tok/s, short warm 60.7 -> 32.0, cold 8k prefill 884 -> 665 tok/s,
+structured output 46-53 -> 24-32 tok/s. The regression tracks the config diff:
+n-cpu-moe 50 puts 12 more MoE layers on the CPU side than the 38 that produced
+the 50 tok/s run, and losing --moe-cache-mib 2048 plus the q4_0 KV removes the
+two caches that were absorbing that offload. --fit on --fit-target 512 is the
+other new variable and has not been isolated. No draft-head penalty visible;
+the structured-output drop is proportional to the free-text drop, so it is a
+throughput regression, not a tool-call path regression.
+
+
+## 2027-01-01 (evening) — qwen4-35b-unbound-v2-iq3_xxs benchmark (current model)
+
+Config block (config.yaml lines 98-119, mtime 2027-01-01 18:10:33):
+  cmd: /app/llama-server -m Qwen4-35B-A3B-Unbound-v2-IQ3_XXS-00001-of-00002.gguf
+       --mmproj mmproj-Q8_0 --ple engram-Q8_0 --port ${PORT} -ngl 99
+       -fa on -ctk q8_0 -ctv q8_0 -c 131072 --n-cpu-moe 38
+       --moe-cache-mib 1024 --load-mode mmap --lazy-mode on --jinja
+       --parallel 1 --threads 12 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+       --fit on --fit-target 512
+
+Diff vs the 2027-01-01 afternoon block: n-cpu-moe 50 -> 38; --moe-cache-mib
+re-added at 1024 (was dropped entirely; the 2026-12-30 run had 2048). KV stays
+q8_0; --fit on --fit-target 512 unchanged.
+
+Free-text bench:
+- short-cold run1: first_tok 0.633s, decode 42.5 tok/s
+- short-cold run2 (warm): first_tok 0.222s, decode 44.5 tok/s
+- long8k cold: first_tok 10.798s -> 743 tok/s prefill
+- long8k warm repeat: first_tok 0.131s -> 61,075 tok/s (cache hit)
+- decode-heavy 1,200 tok: 37.8 tok/s sustained
+
+Tools bench:
+- toolcall-forced warm: 32.0 tok/s decode (33B JSON); cold run 28.9
+- toolcall-auto: 35.8 / 36.3 tok/s decode
+- toolcall-multi (3 calls): 33.6 tok/s warm, 30.6 cold (128B JSON)
+- json-freeform 1,200 tok: 38.8 / 41.0 tok/s
+
+Verdict: partial recovery vs the afternoon run (sustained decode 29.9 -> 37.8
+tok/s, short warm 32.0 -> 44.5, cold 8k prefill 665 -> 743 tok/s, structured
+output 24-32 -> 32-41 tok/s) but still well below the 2026-12-30 peak (49.6
+sustained, 60.7 short, 884 prefill). The n-cpu-moe 50 -> 38 revert plus the
+1 GiB MoE cache recovered about half the gap; the remaining deficit vs the
+12-30 run is consistent with the q4_0 -> q8_0 KV switch (more memory traffic
+per token) and/or the --fit flag, neither isolated yet. No draft-head penalty;
+structured output tracks free-text proportionally.
+
+
+## 2027-01-01 (night) — qwen4-35b-unbound-v2-Q3_K_M benchmark (current model)
+
+Config block (config.yaml lines 127-147):
+  cmd: /app/llama-server -m /models/Qwen4-35B-A3B-Unbound-v2-Q3_K_M-00001-of-00002.gguf
+       --ple /models/Qwen4-35B-A3B-Unbound-v2-engram-Q8_0.gguf --port ${PORT}
+       -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 131072 --n-cpu-moe 37
+       --moe-cache-mib 1224 --load-mode mmap --lazy-mode on --jinja
+       --parallel 1 --threads 12 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+       --fit on --fit-target 512
+
+Free-text bench:
+- short-cold run1: first_tok 0.432s, decode 42.7 tok/s
+- short-cold run2 (warm): first_tok 0.149s, decode 45.9 tok/s
+- long8k cold: first_tok 10.602s -> 757 tok/s prefill
+- long8k warm repeat: first_tok 0.116s -> 69,409 tok/s (cache hit)
+- decode-heavy 1,200 tok: 38.7 tok/s sustained
+
+Tools bench:
+- toolcall-forced: 29.8 cold / 34.5 warm tok/s decode (33B JSON)
+- toolcall-auto: 35.1 / 35.6 tok/s decode
+- toolcall-multi (3 calls): 33.6 cold / 34.6 warm tok/s (128B JSON)
+- json-freeform 1,200 tok: 38.6 / 39.6 tok/s
+
+Verdict: Q3_K_M tracks the iq3_xxs evening run closely (sustained 38.7 vs
+37.8, short warm 45.9 vs 44.5, cold 8k prefill 757 vs 743 tok/s, structured
+output 30-40 tok/s) despite n-cpu-moe 37 and a 1224 MiB MoE cache — the extra
+quant precision costs nothing measurable here. Both remain below the
+2026-12-30 iq3_xxs peak (49.6 sustained, 60.7 short, 884 prefill).
+
+## 2027-01-01 (night) — qwen4-35b-GSQ-RCO-Q3_K_M benchmark (current model)
+
+Config block (config.yaml lines 183-203, file mtime 2027-01-01 18:45:42.693527624 -0600):
+  cmd: /app/llama-server -m /models/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf
+       --ple /models/Qwen4-35B-A3B-GSQ-RCO-ngram-Q8_0.gguf --port ${PORT}
+       -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 131072 --n-cpu-moe 37
+       --moe-cache-mib 1224 --load-mode mmap --lazy-mode on --jinja
+       --parallel 1 --threads 12 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+       --fit on --fit-target 512
+
+Diff vs the previous run (unbound-v2-Q3_K_M): different model (GSQ-RCO vs
+Unbound-v2), same server params — n-cpu-moe 37, moe-cache-mib 1224, KV q8_0,
+--fit on --fit-target 512, threads 12. No mmproj (text-only entry).
+
+Free-text bench:
+- short-cold run1: first_tok 0.590s, decode 46.9 tok/s
+- short-cold run2 (warm): first_tok 0.148s, decode 48.8 tok/s
+- long8k cold: first_tok 10.061s -> 798 tok/s prefill
+- long8k warm repeat: first_tok 0.113s -> 70,761 tok/s (cache hit)
+- decode-heavy 1,200 tok: 44.5 tok/s sustained
+
+Tools bench:
+- toolcall-forced: 44.4 cold / 49.2 warm tok/s decode (33B JSON)
+- toolcall-auto: 50.5 / 51.0 tok/s decode
+- toolcall-multi (3 calls): 38.6 cold / 39.4 warm tok/s (128B JSON)
+- json-freeform 1,200 tok: 44.5 / 44.8 tok/s
+
+Verdict: GSQ-RCO Q3_K_M is the fastest qwen4-35b variant bench-marked to date.
+Sustained decode 44.5 tok/s vs 38.7 for unbound-v2-Q3_K_M (+15%) and 37.8 for
+iq3_xxs evening; short warm 48.8 vs 45.9; cold 8k prefill 798 vs 757 tok/s.
+Structured output improved most: toolcall-auto 50.5-51.0 tok/s (vs 35.1-35.6),
+forced toolcall 44.4-49.2 (vs 29.8-34.5), json-freeform 44.5-44.8 (vs 38.6-
+39.6). No draft-head penalty; tool JSON sizes identical (33B/128B). Still
+below the 2026-12-30 iq3_xxs peak (49.6 sustained, 60.7 short, 884 prefill)
+on sustained/short metrics, but close on prefill.
